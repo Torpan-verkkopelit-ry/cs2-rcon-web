@@ -3,17 +3,23 @@ import type { Db } from "../db";
 import { destroyUserSessions, hashPassword, requireAdmin, validatePassword, validateUsername } from "../auth";
 
 const ROLES = ["admin", "operator"];
+const STATUSES = ["active", "rejected"];
 
 export function userRoutes(db: Db): Router {
   const router = Router();
   router.use(requireAdmin);
 
-  const adminCount = () => (db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'").get() as { n: number }).n;
+  const adminCount = () => (db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND status = 'active'").get() as { n: number }).n;
   const findUser = (id: number) =>
-    db.prepare("SELECT id, username, role FROM users WHERE id = ?").get(id) as { id: number; username: string; role: string } | undefined;
+    db.prepare("SELECT id, username, role, status FROM users WHERE id = ?").get(id) as
+      | { id: number; username: string; role: string; status: string }
+      | undefined;
+  const isLastAdmin = (target: { role: string; status: string }) => target.role === "admin" && target.status === "active" && adminCount() <= 1;
 
   router.get("/", (_req, res) => {
-    const users = db.prepare("SELECT id, username, role, created_at FROM users ORDER BY username").all();
+    const users = db
+      .prepare("SELECT id, username, role, status, steam_id, steam_name, created_at FROM users ORDER BY username")
+      .all();
     res.json({ users });
   });
 
@@ -33,13 +39,16 @@ export function userRoutes(db: Db): Router {
     const id = Number(req.params.id);
     const target = findUser(id);
     if (!target) return res.status(404).json({ error: "User not found" });
-    const { role, password } = req.body ?? {};
+    const { role, password, status } = req.body ?? {};
 
     if (role !== undefined) {
       if (!ROLES.includes(role)) return res.status(400).json({ error: "Invalid role" });
-      if (target.role === "admin" && role !== "admin" && adminCount() <= 1) {
-        return res.status(400).json({ error: "Cannot remove the last admin" });
-      }
+      if (role !== "admin" && isLastAdmin(target)) return res.status(400).json({ error: "Cannot remove the last admin" });
+    }
+    if (status !== undefined) {
+      if (!STATUSES.includes(status)) return res.status(400).json({ error: "Invalid status" });
+      if (status !== "active" && id === req.user!.id) return res.status(400).json({ error: "You cannot reject yourself" });
+      if (status !== "active" && isLastAdmin(target)) return res.status(400).json({ error: "Cannot remove the last admin" });
     }
     if (password !== undefined) {
       const problem = validatePassword(password);
@@ -47,6 +56,10 @@ export function userRoutes(db: Db): Router {
     }
 
     if (role !== undefined) db.prepare("UPDATE users SET role = ? WHERE id = ?").run(role, id);
+    if (status !== undefined) {
+      db.prepare("UPDATE users SET status = ? WHERE id = ?").run(status, id);
+      if (status !== "active") destroyUserSessions(db, id);
+    }
     if (password !== undefined) {
       db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(password), id);
       destroyUserSessions(db, id, id === req.user!.id ? req.sessionToken : undefined);
@@ -59,7 +72,7 @@ export function userRoutes(db: Db): Router {
     const target = findUser(id);
     if (!target) return res.status(404).json({ error: "User not found" });
     if (id === req.user!.id) return res.status(400).json({ error: "You cannot delete yourself" });
-    if (target.role === "admin" && adminCount() <= 1) return res.status(400).json({ error: "Cannot remove the last admin" });
+    if (isLastAdmin(target)) return res.status(400).json({ error: "Cannot remove the last admin" });
     db.prepare("DELETE FROM users WHERE id = ?").run(id);
     res.json({ ok: true });
   });

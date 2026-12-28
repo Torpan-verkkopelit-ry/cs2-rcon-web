@@ -10,6 +10,7 @@ A small web app for managing Counter-Strike 2 servers over RCON from a browser. 
 - List and remove SteamID and IP bans
 - Raw RCON console with command history
 - User accounts (admin / operator) and a log of who ran which command
+- Optional Steam login: players and crew log in with Steam, and an admin approves each new account
 
 ## Setting it up at the LAN
 
@@ -54,6 +55,18 @@ To pick the password yourself instead, set `ADMIN_PASSWORD` in `docker-compose.y
 4. Under **Servers**, press **+ Add server** and enter a name, the server's IP, its port (27015) and its RCON password. Repeat for each server.
 5. Pick a server and type `status` in the console. If you see the server's status, everything works.
 
+### Optional: Steam login
+
+People can log in with their Steam account instead of a password you hand out. A new person presses **Log in with Steam**, and their account waits under **Users → Waiting for approval** until an admin approves it as an operator or admin, or rejects it. Admins see a number on the **Users** tab when someone is waiting.
+
+1. In `docker-compose.yml`, set `STEAM_LOGIN: "true"` and run `docker compose up -d`.
+2. The Docker machine needs internet access to `steamcommunity.com`, which the tool asks to confirm each login. The browsers need internet too, for Steam's login page.
+3. Admins with a password account can link Steam under **Account → Link Steam account** and then log in with either.
+
+Steam sends people back to the address they opened the tool at, so a LAN IP like `http://10.0.0.5:8080` works. If you serve the tool under another address (for example behind a reverse proxy), set `PUBLIC_URL` to the address people use.
+
+To let a rejected person ask again, delete their account under **Users**.
+
 ### 5. During the event
 
 - The data (users, servers, command log) lives in the `cs2-rcon-data` Docker volume, so it survives restarts and rebuilds.
@@ -91,6 +104,8 @@ Environment variables in `docker-compose.yml`:
 | `ADMIN_PASSWORD` | *(generated)* | Password for that account; if empty, a random one is printed to the logs |
 | `SECURE_COOKIES` | `false` | Set `true` when serving over HTTPS |
 | `TRUST_PROXY` | `false` | Set `true` when running behind a reverse proxy |
+| `STEAM_LOGIN` | `false` | Set `true` to show **Log in with Steam**; new Steam accounts need an admin's approval |
+| `PUBLIC_URL` | *(from the request)* | Address people open the tool at, e.g. `https://rcon.example.lan`; only needed for Steam login behind a proxy |
 | `RCON_DEBUG` | `false` | Set `true` to print every RCON packet sent and received to the container logs |
 
 To serve the UI on port 80 instead of 8080, change `"8080:8080"` to `"80:8080"` under `ports:`.
@@ -122,6 +137,7 @@ To serve the UI on port 80 instead of 8080, change `"8080:8080"` to `"80:8080"` 
 - This is meant for a trusted LAN. Don't expose it to the internet; if you have to, put it behind a reverse proxy with HTTPS and set `SECURE_COOKIES` and `TRUST_PROXY` to `true`.
 - RCON passwords are stored in the app's database so it can log in to the servers. They are never sent to the browser, but anyone with access to the Docker volume can read them.
 - Login is rate limited, and passwords are stored hashed (scrypt).
+- With Steam login, the tool only learns a person's SteamID and public Steam name. Nobody can use the tool until an admin approves them.
 
 ## Future ideas
 

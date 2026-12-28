@@ -13,6 +13,11 @@ services:
       # Set to "true" if you serve the tool over HTTPS (e.g. behind a reverse proxy).
       SECURE_COOKIES: "false"
       TRUST_PROXY: "false"
+      # Set to "true" to let people log in with Steam. New Steam accounts wait for an admin to approve them.
+      # Needs internet access to steamcommunity.com.
+      STEAM_LOGIN: "false"
+      # Address people open the tool at, only needed for Steam login behind a reverse proxy.
+      PUBLIC_URL: ""
       # Set to "true" to log raw RCON traffic (helps when a server's replies look wrong).
       RCON_DEBUG: "false"
     volumes:

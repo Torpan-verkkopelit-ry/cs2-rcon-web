@@ -55,7 +55,25 @@ td.actions button, td select { padding: 4px 8px; font-size: 14px; }
 .small { font-size: 13px; }
 .error { color: var(--danger); min-height: 1em; margin: 4px 0; }
 .ok { color: var(--ok); min-height: 1em; margin: 4px 0; }
-.error:empty, .ok:empty { display: none; }
+.info { color: var(--text); background: var(--border); border-radius: 6px; padding: 8px 10px; margin: 4px 0 12px; }
+.error:empty, .ok:empty, .info:empty { display: none; }
+
+a.button {
+  display: inline-block; font: inherit; padding: 8px 10px; border-radius: 6px; text-decoration: none; text-align: center;
+  background: var(--accent); color: #111; border: 1px solid var(--accent); font-weight: 600;
+}
+a.button.steam { background: #1b2838; color: #fff; border-color: #66c0f4; }
+a.button.steam:hover { background: #2a475e; }
+#login-form button[type="submit"], #login-form a.button { width: 100%; }
+.divider { text-align: center; margin: 14px 0 10px; }
+.badge {
+  display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; margin-left: 2px;
+  background: var(--accent); color: #111; font-size: 12px; font-weight: 600; line-height: 18px; text-align: center;
+}
+.tag { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 12px; border: 1px solid var(--border); color: var(--muted); }
+.tag.rejected { color: var(--danger); border-color: var(--danger); }
+td .sub { display: block; font-size: 12px; color: var(--muted); }
+td .sub a { color: var(--muted); }
 
 .servers-layout { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: start; }
 @media (max-width: 700px) { .servers-layout { grid-template-columns: 1fr; } }
@@ -196,3 +214,8 @@ form.contents { display: contents; }
 @media (max-width: 520px) {
   .hide-sm { display: none; }
 }
+
+/* Approve/reject buttons wrap on phones instead of scrolling off screen. */
+#pending-rows td.actions { white-space: normal; }
+#pending-rows td.actions > * { margin: 2px 0; }
+#steam-profile { color: var(--accent); }

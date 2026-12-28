@@ -14,7 +14,13 @@
       <label>Username <input name="username" autocomplete="username" required autofocus></label>
       <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
       <p class="error" id="login-error"></p>
+      <p class="info" id="login-info"></p>
       <button type="submit">Log in</button>
+      <div id="steam-login" hidden>
+        <p class="divider muted small">or</p>
+        <a class="button steam" href="/api/auth/steam">Log in with Steam</a>
+        <p class="muted small">New here? Log in with Steam and an admin will approve your account.</p>
+      </div>
     </form>
   </section>
 
@@ -26,7 +32,7 @@
         <a href="#messages" data-tab="messages">Messages</a>
         <a href="#bans" data-tab="bans">Bans</a>
         <a href="#log" data-tab="log">Log</a>
-        <a href="#users" data-tab="users" id="users-link" hidden>Users</a>
+        <a href="#users" data-tab="users" id="users-link" hidden>Users <span class="badge" id="pending-badge" hidden></span></a>
         <a href="#account" data-tab="account">Account</a>
       </nav>
       <span class="spacer"></span>
@@ -238,6 +244,16 @@
       </div>
 
       <div id="tab-users" class="tab" hidden>
+        <div class="card" id="pending-card" hidden>
+          <h2>Waiting for approval</h2>
+          <p class="muted small">These people logged in with Steam. Approve them as an operator or admin, or reject them.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Name</th><th class="hide-sm">Asked</th><th></th></tr></thead>
+              <tbody id="pending-rows"></tbody>
+            </table>
+          </div>
+        </div>
         <div class="card">
           <h2>Users</h2>
           <div class="table-wrap">
@@ -264,6 +280,18 @@
       </div>
 
       <div id="tab-account" class="tab" hidden>
+        <div id="steam-card" class="card narrow" hidden>
+          <h2>Steam</h2>
+          <div id="steam-linked" hidden>
+            <p>Linked to <a id="steam-profile" target="_blank" rel="noopener noreferrer"></a>. You can log in with Steam.</p>
+            <button class="secondary" id="steam-unlink">Unlink Steam</button>
+          </div>
+          <div id="steam-unlinked" hidden>
+            <p class="muted small">Link your Steam account to log in with Steam instead of a password.</p>
+            <a class="button steam" href="/api/auth/steam?link=1">Link Steam account</a>
+          </div>
+        </div>
+        <p id="no-password" class="muted small" hidden>Your account uses Steam to log in. Ask an admin if you need a password.</p>
         <form id="password-form" class="card narrow">
           <h2>Change password</h2>
           <label>Current password <input name="currentPassword" type="password" autocomplete="current-password" required></label>

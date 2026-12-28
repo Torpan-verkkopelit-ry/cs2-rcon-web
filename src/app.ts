@@ -7,11 +7,14 @@ import { userRoutes } from "./routes/users";
 import { serverRoutes } from "./routes/servers";
 import { logRoutes } from "./routes/log";
 import { RconPool } from "./rcon";
+import type { SteamOptions } from "./steam";
 
 export interface AppOptions {
   secureCookies?: boolean;
   trustProxy?: boolean;
   rconPool?: RconPool;
+  steam?: SteamOptions & { enabled: boolean };
+  publicUrl?: string;
 }
 
 export function createApp(db: Db, opts: AppOptions = {}) {
@@ -30,7 +33,7 @@ export function createApp(db: Db, opts: AppOptions = {}) {
     next();
   });
 
-  app.use("/api/auth", authRoutes(db, { secureCookies: !!opts.secureCookies }));
+  app.use("/api/auth", authRoutes(db, { secureCookies: !!opts.secureCookies, steam: opts.steam, publicUrl: opts.publicUrl }));
   app.use("/api/users", userRoutes(db));
   app.use("/api/servers", serverRoutes(db, opts.rconPool ?? new RconPool()));
   app.use("/api/log", logRoutes(db));

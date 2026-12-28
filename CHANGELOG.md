@@ -9,6 +9,13 @@ tool behaves or how it is set up.
 
 ## [Unreleased]
 
+### Added
+
+- Steam login (turn on with `STEAM_LOGIN`). New people log in with Steam and
+  wait for an admin to approve them as an operator or admin, or reject them,
+  on the Users tab. Existing users can link their Steam account under
+  Account (#22).
+
 ### Security
 
 - The Docker image now uses Node.js 22.23.4, which fixes the Brotli flaw
