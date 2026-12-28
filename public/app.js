@@ -113,8 +113,75 @@ async function showMain() {
   $("#whoami").textContent = `${me.username} (${me.role})`;
   $("#users-link").hidden = me.role !== "admin";
   document.querySelectorAll(".admin-only").forEach((n) => (n.hidden = me.role !== "admin"));
+  showAccount();
   showTab();
+  if (me.role === "admin") checkPending();
 }
+
+// --- Steam login ---
+
+let steamEnabled = false;
+const steamLoaded = api("GET", "/api/auth/config")
+  .then((c) => { steamEnabled = c.steam; $("#steam-login").hidden = !c.steam; })
+  .catch(() => {});
+
+const steamProfileUrl = (id) => `https://steamcommunity.com/profiles/${encodeURIComponent(id)}`;
+
+// The server sends the browser back from Steam with ?steam=<result>.
+const steamResults = {
+  pending: ["info", "Thanks! An admin has to approve your account before you can use the tool. Log in with Steam again once they have."],
+  rejected: ["error", "An admin has rejected this account."],
+  error: ["error", "Steam login failed. Try again."],
+  unreachable: ["error", "Could not reach Steam to check the login. The machine running the tool needs internet access."],
+  disabled: ["error", "Steam login is turned off."],
+  full: ["error", "Too many accounts are waiting for approval. Ask an admin."],
+  linked: ["toast", "Steam account linked"],
+  taken: ["toast-fail", "That Steam account already belongs to another user."],
+};
+
+function showSteamResult() {
+  const params = new URLSearchParams(location.search);
+  const result = steamResults[params.get("steam")];
+  if (!params.has("steam")) return;
+  history.replaceState(null, "", location.pathname + location.hash);
+  if (!result) return;
+  const [kind, message] = result;
+  if (kind === "info") $("#login-info").textContent = message;
+  else if (kind === "error") $("#login-error").textContent = message;
+  else toast(message, kind === "toast" ? "ok" : "fail");
+}
+
+function showAccount() {
+  const linked = !!me.steam_id;
+  $("#steam-card").hidden = !linked && !steamEnabled;
+  $("#steam-linked").hidden = !linked;
+  $("#steam-unlinked").hidden = linked;
+  if (linked) {
+    $("#steam-profile").textContent = me.steam_name || me.steam_id;
+    $("#steam-profile").href = steamProfileUrl(me.steam_id);
+  }
+  $("#steam-unlink").hidden = !me.has_password;
+  $("#password-form").hidden = !me.has_password;
+  $("#no-password").hidden = me.has_password;
+}
+
+let knownPending = null;
+
+/** Updates the Users badge and toasts when someone new asks for access. */
+async function checkPending(users) {
+  if (me?.role !== "admin") return;
+  if (!users) users = (await api("GET", "/api/users").catch(() => ({ users: [] }))).users;
+  const pending = users.filter((u) => u.status === "pending");
+  $("#pending-badge").textContent = String(pending.length);
+  $("#pending-badge").hidden = !pending.length;
+  if (knownPending) {
+    const fresh = pending.filter((u) => !knownPending.has(u.id));
+    if (fresh.length) toast(`${fresh.map((u) => u.steam_name || u.username).join(", ")} asked for access (Users tab)`);
+  }
+  knownPending = new Set(pending.map((u) => u.id));
+}
+
+setInterval(() => { if (!document.hidden) checkPending(); }, 30000);
 
 function showTab() {
   let tab = location.hash.slice(1) || "servers";
@@ -759,9 +826,40 @@ $("#console-clear").addEventListener("click", () => {
 
 // --- users ---
 
+function userName(u) {
+  const cell = el("td", { textContent: u.username + (u.id === me.id ? " (you)" : "") });
+  if (u.steam_id) {
+    const label = u.steam_name && u.steam_name !== u.username ? `Steam: ${u.steam_name}` : "Steam profile";
+    cell.append(el("span", { className: "sub" }, el("a", { href: steamProfileUrl(u.steam_id), target: "_blank", rel: "noopener noreferrer", textContent: label })));
+  }
+  return cell;
+}
+
+function pendingRow(u) {
+  const role = el("select", { title: "Role" }, el("option", { value: "operator", textContent: "Operator" }), el("option", { value: "admin", textContent: "Admin" }));
+  const approve = el("button", { textContent: "Approve" });
+  approve.onclick = () =>
+    withBusy(approve, () => reported(`Approved ${u.username} as ${role.value}`, () => updateUser(u.id, { status: "active", role: role.value }))).catch(() => {});
+  const reject = el("button", { className: "danger", textContent: "Reject" });
+  reject.onclick = async () => {
+    if (!confirm(`Reject ${u.username}? They can't log in until an admin approves them.`)) return;
+    await withBusy(reject, () => reported(`Rejected ${u.username}`, () => updateUser(u.id, { status: "rejected" }))).catch(() => {});
+  };
+  return el("tr", {},
+    userName(u),
+    el("td", { className: "hide-sm", textContent: new Date(u.created_at + "Z").toLocaleString() }),
+    el("td", { className: "actions" }, role, " ", approve, " ", reject),
+  );
+}
+
 async function loadUsers() {
   const { users } = await api("GET", "/api/users");
-  const rows = users.map((u) => {
+  checkPending(users);
+  const pending = users.filter((u) => u.status === "pending");
+  $("#pending-card").hidden = !pending.length;
+  $("#pending-rows").replaceChildren(...pending.map(pendingRow));
+
+  const rows = users.filter((u) => u.status !== "pending").map((u) => {
     const role = el("select", {}, el("option", { value: "operator", textContent: "Operator" }), el("option", { value: "admin", textContent: "Admin" }));
     role.value = u.role;
     role.onchange = () => reported(`${u.username} is now ${role.value}`, () => updateUser(u.id, { role: role.value })).catch(() => { role.value = u.role; });
@@ -779,8 +877,20 @@ async function loadUsers() {
       await withBusy(del, () => reported(`Deleted ${u.username}`, () => api("DELETE", `/api/users/${u.id}`, {}))).then(loadUsers).catch(() => {});
     };
 
+    if (u.status === "rejected") {
+      const approve = el("button", { className: "secondary", textContent: "Approve" });
+      approve.onclick = () =>
+        withBusy(approve, () => reported(`Approved ${u.username} as ${role.value}`, () => updateUser(u.id, { status: "active", role: role.value }))).catch(() => {});
+      return el("tr", {},
+        userName(u),
+        el("td", {}, el("span", { className: "tag rejected", textContent: "Rejected" })),
+        el("td", { className: "hide-sm", textContent: new Date(u.created_at + "Z").toLocaleString() }),
+        el("td", { className: "actions" }, approve, " ", del),
+      );
+    }
+
     return el("tr", {},
-      el("td", { textContent: u.username + (u.id === me.id ? " (you)" : "") }),
+      userName(u),
       el("td", {}, role),
       el("td", { className: "hide-sm", textContent: new Date(u.created_at + "Z").toLocaleString() }),
       el("td", { className: "actions" }, reset, " ", del),
@@ -842,6 +952,13 @@ onBusySubmit($("#password-form"), async (e) => {
   }
 });
 
+onBusyClick($("#steam-unlink"), async () => {
+  if (!confirm("Unlink your Steam account? You will log in with your password only.")) return false;
+  await reported("Steam account unlinked", () => api("POST", "/api/auth/steam/unlink", {}));
+  await showMain();
+});
+
 window.addEventListener("hashchange", () => me && showTab());
 
-showMain().catch(showLogin);
+showSteamResult();
+steamLoaded.then(() => showMain()).catch(showLogin);

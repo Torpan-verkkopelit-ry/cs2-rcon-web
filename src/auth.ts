@@ -22,6 +22,7 @@ export function hashPassword(password: string): string {
 }
 
 export function verifyPassword(password: string, stored: string): boolean {
+  if (!stored) return false; // Steam-only account
   const [scheme, saltB64, hashB64] = stored.split("$");
   if (scheme !== "scrypt" || !saltB64 || !hashB64) return false;
   const expected = Buffer.from(hashB64, "base64");
@@ -69,9 +70,19 @@ export function userForToken(db: Db, token: string): User | undefined {
     .prepare(
       `SELECT u.id, u.username, u.role, u.created_at FROM sessions s
        JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = ? AND s.expires_at > ?`,
+       WHERE s.token_hash = ? AND s.expires_at > ? AND u.status = 'active'`,
     )
     .get(sha256(token), Date.now()) as User | undefined;
+}
+
+export function setSessionCookie(res: Response, token: string, expiresAt: number, secure: boolean): void {
+  res.cookie(SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "strict",
+    secure,
+    expires: new Date(expiresAt),
+    path: "/",
+  });
 }
 
 export function readCookie(req: Request, name: string): string | undefined {

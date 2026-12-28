@@ -36,6 +36,12 @@ const MIGRATIONS: string[] = [
      ok INTEGER NOT NULL
    );
    CREATE INDEX command_log_server ON command_log (server_id, id);`,
+  // Steam login. Accounts made through Steam start as 'pending' until an admin approves them,
+  // and have an empty password_hash, which never matches a password.
+  `ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('pending', 'active', 'rejected'));
+   ALTER TABLE users ADD COLUMN steam_id TEXT;
+   ALTER TABLE users ADD COLUMN steam_name TEXT;
+   CREATE UNIQUE INDEX users_steam_id ON users (steam_id);`,
 ];
 
 export function openDb(file: string): Db {
